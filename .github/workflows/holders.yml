@@ -1,0 +1,24 @@
+name: holders
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          KEY: ${{ secrets.ANKR_KEY }}
+        run: |
+          curl -fsS "https://rpc.ankr.com/multichain/$KEY" \
+            -H "content-type: application/json" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"ankr_getTokenHolders","params":{"blockchain":"base","contractAddress":"0xd4CFd1FE8A5504D71F1Ec283502F1B558c11b44d","pageSize":1000}}' -o "$RUNNER_TEMP/r.json"
+          jq -e '.result.holders | length > 0' "$RUNNER_TEMP/r.json" > /dev/null || { jq '.error' "$RUNNER_TEMP/r.json"; exit 1; }
+          jq '{items:[.result.holders[]|{address:{hash:.holderAddress},value:.balanceRawInteger}]}' "$RUNNER_TEMP/r.json" > holders.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add holders.json
+          git diff --cached --quiet || (git commit -m "update holders" && git push)
