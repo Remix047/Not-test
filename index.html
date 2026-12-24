@@ -91,10 +91,7 @@
 </div>
 <div class="two mt"><div class="card"><h3>Claimed by users</h3><div class="bar"><i id="bu"></i></div><small id="pu" class="note"></small></div>
 <div class="card"><h3>Referral rewards</h3><div class="bar"><i id="br"></i></div><small id="pr" class="note"></small></div></div>
-<div class="two mt"><div class="card"><h3>Look up an address</h3>
-<label for="qa">Address</label><input id="qa" placeholder="0x…" autocomplete="off">
-<label for="qb">Was it referred by this address? <small>optional</small></label><input id="qb" placeholder="0x…" autocomplete="off">
-<div class="row" style="margin-top:14px"><button class="btn" id="qbtn">Look up</button></div><div id="qr" style="margin-top:12px"></div></div>
+<div class="two mt"><div class="card" id="txc"><h3>Latest transactions</h3><div class="tx-list" id="txl" aria-live="polite">Loading transactions…</div><p class="note" id="txn"></p></div>
 <div class="card"><h3>Recent activity</h3><div class="act" id="act">Loading…</div><div class="row" style="margin-top:12px"><button class="btn w sm" id="more">Load more</button></div>
 <h3 style="margin:20px 0 6px;font-size:1.1rem">Top referrers</h3><div id="top5">Loading…</div><p class="note">Calculated from the activity loaded above.</p></div></div>
 </section>
