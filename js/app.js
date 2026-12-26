@@ -266,8 +266,21 @@ $('#useOwner').onclick=()=>{if(G.own)$('#ref').value=G.own;else toast('Could not
 $('#cpy').onclick=()=>{const v=$('#mylink').value;if(!v)return toast('Connect your wallet to generate your link.');navigator.clipboard.writeText(v).then(()=>toast('Link copied'),()=>$('#mylink').select())};
 $('#addT').onclick=e=>run(e.currentTarget,async()=>{if(!me)await connect();if(!me)throw new Aviso('Connect your wallet first.');await eth.request({method:'wallet_watchAsset',params:{type:'ERC20',options:{address:TOK,symbol:'NOT',decimals:18}}})});
 
-/* latest transactions sent to the Airdrop contract: a GitHub Action saves Ankr's index to txs.json */
-const TXS='https://raw.githubusercontent.com/Remix047/Not-test/main/txs.json';
+/* data files: GitHub raw, then this site's own copy, then the last good copy saved in this browser */
+async function getData(file){
+  const key='not:'+file;
+  for(const u of ['https://raw.githubusercontent.com/Remix047/Not-test/main/'+file,file]){
+    try{const r=await fetch(u,{cache:'no-cache',signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();if(!Array.isArray(j.txs||j.items))throw new Error('bad data');
+      try{localStorage.setItem(key,JSON.stringify(j))}catch{}
+      return j}
+    catch(e){console.warn(file+':',e.message,u)}}
+  let old=null;try{old=JSON.parse(localStorage.getItem(key))}catch{}
+  if(old)return old;
+  throw new Error('no data for '+file)}
+const stamp=j=>j.updated?' · updated '+new Date(j.updated).toLocaleDateString('en',{month:'short',day:'numeric'}):'';
+
+/* latest transactions sent to the Airdrop contract: a daily GitHub Action saves Ankr's index to txs.json */
 const KIND={claim:['🎁','Claim'],claimRewards:['💰','Rewards'],withdrawEther:['🏦','Withdraw'],transferOwnership:['🔑','New owner'],renounceOwnership:['🔒','Renounce']};
 const ago=t=>{const s=Math.max(0,Math.floor(Date.now()/1000-t));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'};
 const av=a=>{const h=parseInt(a.slice(2,8),16)%360;return `<i class="av" style="background:conic-gradient(from ${h}deg,hsl(${h} 95% 62%),hsl(${(h+90)%360} 95% 55%),hsl(${h} 95% 62%))"></i>`};
@@ -301,10 +314,10 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .th .thbar{height:8px;border-radius:9px;background:#ffffff12;overflow:hidden}.th .thbar u{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--v),var(--c))}
 @media(max-width:560px){.th{grid-template-columns:2em 30px minmax(0,1fr) 1.6em auto;gap:7px;font-size:.78rem}.th .thbar,.th .m span{display:none}.th .av{width:30px;height:30px}.pod b{font-size:1.1rem}.pod span,.pod small{font-size:.66rem}.pn-stats b{font-size:1.15rem}}
 </style>`);
-$('#txc').innerHTML=`<h3 class="pn-h">Latest activity<span class="pn-pill">● Updates every 30 min</span></h3><div class="pn-sub" id="txn">Transactions on the Airdrop contract</div><div class="pn-stats" id="txs"></div><div class="tx-list" id="txl">Loading transactions…</div><a class="btn w sm pn-btn" target="_blank" rel="noopener" href="https://basescan.org/address/${AIR}">View all on BaseScan</a>`;
+$('#txc').innerHTML=`<h3 class="pn-h">Latest activity<span class="pn-pill">● Updates daily</span></h3><div class="pn-sub" id="txn">Transactions on the Airdrop contract</div><div class="pn-stats" id="txs"></div><div class="tx-list" id="txl">Loading transactions…</div><a class="btn w sm pn-btn" target="_blank" rel="noopener" href="https://basescan.org/address/${AIR}">View all on BaseScan</a>`;
 async function loadTxs(){const box=$('#txl');
- try{const r=await fetch(TXS,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('HTTP '+r.status);
-  const list=(await r.json()).txs.filter(x=>/^0x[0-9a-f]{64}$/i.test(x.hash)&&E.isAddress(x.from)).slice(0,100).map(x=>{
+ try{const data=await getData('txs.json');
+  const list=data.txs.filter(x=>/^0x[0-9a-f]{64}$/i.test(x.hash)&&E.isAddress(x.from)).slice(0,100).map(x=>{
    const fn=A.interface.getFunction(String(x.input||'').slice(0,10).padEnd(10,'0')),kind=(fn&&fn.name)||'call',ref=kind==='claim'&&x.input.length===74?'0x'+x.input.slice(-40):'';
    return{h:x.hash,from:E.getAddress(x.from),kind,ko:Number(x.status)===0,eth:BigInt(x.value||0),t:Number(x.time),ref:E.isAddress(ref)?E.getAddress(ref):''}});
   const groups=[];for(const x of list){const g=groups[groups.length-1];g&&g[0].from===x.from&&g[0].kind===x.kind&&g[0].ko===x.ko?g.push(x):groups.push([x])}
@@ -318,7 +331,7 @@ async function loadTxs(){const box=$('#txl');
   box.scrollTop=top;
   const cl=list.filter(x=>x.kind==='claim'&&!x.ko);
   $('#txs').innerHTML=[[cl.length,'claims'],[new Set(cl.map(x=>x.from)).size,'wallets'],[Number(E.formatEther(cl.reduce((s,x)=>s+x.eth,0n))).toLocaleString('en',{maximumFractionDigits:4}),'ETH paid']].map(([v,l])=>`<div><b>${v}</b><small>${l}</small></div>`).join('');
-  $('#txn').textContent='Last '+list.length+' transactions on the Airdrop contract'}
+  $('#txn').textContent='Last '+list.length+' transactions on the Airdrop contract'+stamp(data)}
  catch(e){console.warn('txs:',e.message);if(!box.querySelector('.tx'))box.textContent='Could not load transactions right now.'}}
 loadTxs();setInterval(loadTxs,300000);
 
@@ -329,15 +342,12 @@ const SKIP=[CFG.air,CFG.tok,'0x0000000000000000000000000000000000000000','0x0000
 const card=$('#act').closest('.card');
 card.id='thc';
 card.innerHTML=`<h3 class="pn-h">Top holders</h3><div id="dist"></div><div class="pods" id="pods"></div><div class="th-list" id="thl">Loading holders…</div><button class="btn w sm pn-btn" id="thm" style="display:none">Show more holders</button><p class="note" id="thn"></p>`;
-/* a token keeps no holder list on-chain: a GitHub Action saves Ankr's index to holders.json (largest first) */
-const HOLDERS='https://raw.githubusercontent.com/Remix047/Not-test/main/holders.json';
+/* a token keeps no holder list on-chain: a daily GitHub Action saves Ankr's index to holders.json (largest first) */
 let rank=[],queue=[],next=null,last=false,taken=0,live=true;
 const seen=new Set(SKIP.map(a=>a.toLowerCase()));
 /* reads explorer pages until the next batch is complete; a failed page can be retried */
 async function fillQueue(n){while(queue.length<n&&!last){
-  const r=await fetch(HOLDERS+(next?'?'+new URLSearchParams(next):''),{signal:AbortSignal.timeout(15000)});
-  if(!r.ok)throw new Error('explorer HTTP '+r.status);
-  const j=await r.json();
+  const j=await getData('holders.json');
   for(const x of j.items){const a=x.address.hash,k=a.toLowerCase();if(!seen.has(k)){seen.add(k);queue.push({a:E.getAddress(a),n:Number(E.formatUnits(x.value,18))})}}
   next=j.next_page_params;last=!next}}
 const short=v=>v>=1e6?(v/1e6).toFixed(2)+'M':v.toLocaleString('en',{maximumFractionDigits:0}),scan_=a=>'target="_blank" rel="noopener" href="https://basescan.org/address/'+a+'"';
